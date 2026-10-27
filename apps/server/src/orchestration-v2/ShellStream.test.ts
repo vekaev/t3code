@@ -727,6 +727,16 @@ describe("skipUnchangedThreadShells", () => {
         : updated(stored.sequence, shell("a")),
     );
 
+  it.effect("sends a no-op folder move, so the client's optimistic move settles", () =>
+    Effect.gen(function* () {
+      const sent = yield* run([
+        ...projected([[1, "turn-item.updated"]]),
+        ...projected([[2, "thread.folder-set"]]),
+      ]);
+      expect(sent).toEqual([1, 2]);
+    }),
+  );
+
   it.effect(
     "sends a repeated no-op unpin acknowledgement coalesced with later transcript chatter",
     () =>
