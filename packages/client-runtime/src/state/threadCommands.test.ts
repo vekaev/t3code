@@ -8,6 +8,7 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
   ProviderInstanceId,
+  ThreadFolderId,
   ThreadId,
   type OrchestrationV2Command,
   type OrchestrationV2ShellSnapshot,
@@ -462,6 +463,7 @@ describe("remote thread lifecycle commands", () => {
     ["setAutoSettle", { enabled: false }, { autoSettleDisabledAt: expect.any(Object) }],
     ["reorderPin", { orderKey: "b" }, { pinOrderKey: "b" }],
     ["reorderActive", { orderKey: "b" }, { activeOrderKey: "b" }],
+    ["setFolder", {}, { threadFolderId: "revenue" }],
   ] as const;
 
   it.effect.each(actions)(
@@ -499,6 +501,7 @@ describe("remote thread lifecycle commands", () => {
                 enabled: false,
                 orderKey: "a",
                 snoozedUntil: "2099-01-01T00:00:00.000Z",
+                threadFolderId: ThreadFolderId.make("revenue"),
                 ...input,
               },
             }),
@@ -512,6 +515,27 @@ describe("remote thread lifecycle commands", () => {
         expect((yield* Fiber.join(result))._tag).toBe("Failure");
         expect(h.registry.get(h.visibleAtom)).toBe(initial);
       }),
+  );
+
+  it.effect("keeps a folder move the server accepted", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      const result = yield* Effect.forkChild(
+        Effect.exit(
+          h.commands.setFolder.run(h.registry, {
+            environmentId: ENVIRONMENT_ID,
+            input: { threadId: THREAD_ID, threadFolderId: ThreadFolderId.make("revenue") },
+          }),
+        ),
+        { startImmediately: true },
+      );
+      const request = yield* Queue.take(h.requests);
+      yield* Deferred.succeed(request.reply, { sequence: 2 });
+      expect((yield* Fiber.join(result))._tag).toBe("Success");
+      expect(h.registry.get(h.visibleAtom)?.threads[0]).toMatchObject({
+        threadFolderId: "revenue",
+      });
+    }),
   );
 
   it.effect.each(["early", "late", "resume"])("shows restored placement after %s", (when) =>
